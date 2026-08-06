@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">短视频触控板</string>
+    <string name="accessibility_label">短视频触控板</string>
+    <string name="accessibility_desc">接收实体触控板的蓝牙指令，在短视频 App 中模拟上滑/下滑切换视频。仅用于滑动操作，不读取您的账号与内容。</string>
+</resources>
