@@ -12,7 +12,7 @@ APPEARANCE = 0x03C2
 PIN_SENSOR_NEXT = 1   # FSR-A：下一条
 PIN_SENSOR_PREV = 4   # FSR-B：上一条
 PIN_MOTOR       = 5   # 震动马达
-PIN_LED         = 8   # 连接指示灯（板载）
+PIN_LED         = 12  # 连接指示灯（板载）
 
 # 可选 0.96" OLED（I2C 地址 0x3C，不装也能运行）
 ENABLE_OLED = True
@@ -20,6 +20,9 @@ OLED_WIDTH  = 128
 OLED_HEIGHT = 64
 OLED_SCL    = 6
 OLED_SDA    = 7
+
+# ---------- TTP223 模块模式 ----------
+TTP223_LATCH_MODE = True  # True=自锁模块（摸一下输出保持高电平）；False=点动模块
 
 # ---------- 触摸判定（ADC read_u16：0~65535） ----------
 PRESS_THRESHOLD   = 20000  # 按下阈值（需按你的 FSR 校准）
@@ -41,5 +44,5 @@ START_Y_FRAC      = 0.80   # 起始 Y（0~1，屏幕比例）
 END_Y_FRAC        = 0.20   # 结束 Y
 
 # ---------- 调试 ----------
-DEBUG_RAW = False  # True：串口每 500ms 打印两个传感器原始值
+DEBUG_RAW = False  # True：串口每 500ms 打印两个传感器原始值（校准时临时打开）
 DEBUG_LOG = True   # True：打印按压/触发日志

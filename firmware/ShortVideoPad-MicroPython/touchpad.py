@@ -8,7 +8,7 @@ from machine import ADC, Pin
 from config import (
     PRESS_THRESHOLD, RELEASE_THRESHOLD, DEBOUNCE_MS,
     MIN_TOUCH_MS, REST_MS, COOLDOWN_MS,
-    TRIGGER_ON_PRESS, UNDO_ON_LONG_REST,
+    TRIGGER_ON_PRESS, UNDO_ON_LONG_REST, TTP223_LATCH_MODE,
     SWIPE_STEPS, SWIPE_DURATION_MS, PRESS_SETTLE_MS,
     PRESS_HOLD_MS, RELEASE_SETTLE_MS, START_Y_FRAC, END_Y_FRAC,
     DEBUG_LOG,
@@ -34,6 +34,10 @@ class Pad:
         self.stable_since = 0
         self.press_start = 0
         self.last_trigger = 0
+        if TTP223_LATCH_MODE:
+            # 自锁模式下开机可能处于高电平，先同步状态，避免一开机就误触发
+            self.pressed = self.is_pressing()
+            self.raw_stable = self.pressed
 
     def read(self):
         return self.adc.read_u16()
@@ -53,6 +57,22 @@ class Pad:
             self.stable_since = t
             return
         if time.ticks_diff(t, self.stable_since) < DEBOUNCE_MS:
+            return
+
+        if TTP223_LATCH_MODE:
+            # 自锁模块：每次触摸（上升沿）立即触发，不依赖松手
+            if now and not self.pressed:
+                self.pressed = True
+                self.press_start = t
+                if DEBUG_LOG:
+                    print("[PAD] %s press (latch)" % self.name)
+                if time.ticks_diff(t, self.last_trigger) >= COOLDOWN_MS:
+                    self.on_trigger(self.cmd)
+                    self.last_trigger = t
+            elif not now and self.pressed:
+                self.pressed = False
+                if DEBUG_LOG:
+                    print("[PAD] %s release (latch)" % self.name)
             return
 
         if now and not self.pressed:

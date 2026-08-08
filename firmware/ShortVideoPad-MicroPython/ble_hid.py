@@ -6,6 +6,7 @@ BLE HID 触摸屏服务。
 """
 
 import bluetooth
+import json
 import struct
 from machine import Pin
 
@@ -26,14 +27,74 @@ _HID_REPORT_DESCRIPTOR = bytes([
 ])
 
 
+class SecretStore:
+    """把 BLE 配对密钥存到板载 Flash，断电重启后仍能识别手机。"""
+
+    FILE = "/ble_secrets.json"
+
+    def __init__(self):
+        self.secrets = []  # [(sec_type, key_bytes, value_bytes)]
+        self.load()
+
+    def load(self):
+        try:
+            with open(self.FILE) as f:
+                data = json.load(f)
+            self.secrets = [
+                (int(t), bytes.fromhex(k), bytes(v)) for t, k, v in data
+            ]
+        except Exception:
+            self.secrets = []
+
+    def save(self):
+        try:
+            with open(self.FILE, "w") as f:
+                json.dump(
+                    [(t, k.hex(), list(v)) for t, k, v in self.secrets], f
+                )
+        except Exception:
+            pass
+
+    def get(self, sec_type, index, key):
+        if key is None:
+            matches = [v for (t, _, v) in self.secrets if t == sec_type]
+            if 0 <= index < len(matches):
+                return matches[index]
+            return None
+        for t, k, v in self.secrets:
+            if t == sec_type and k == key:
+                return v
+        return None
+
+    def set(self, sec_type, key, value):
+        key = bytes(key)
+        value = bytes(value)
+        for i, (t, k, _v) in enumerate(self.secrets):
+            if t == sec_type and k == key:
+                self.secrets[i] = (sec_type, key, value)
+                self.save()
+                return
+        self.secrets.append((sec_type, key, value))
+        self.save()
+
+
 class BLEHID:
     def __init__(self):
         self._ble = bluetooth.BLE()
         self._ble.active(True)
+        # 启用配对/绑定（密钥持久化），并统一广播名与 GAP 服务名
+        self._ble.config(
+            gap_name=DEVICE_NAME,
+            bond=True,
+            le_secure=True,
+            mitm=False,
+            io=3,
+        )
         self._ble.irq(self._irq)
 
         self._connected = False
         self._conn_handle = None
+        self._secrets = SecretStore()
 
         self.led = Pin(PIN_LED, Pin.OUT)
         self.led.off()
@@ -83,6 +144,24 @@ class BLEHID:
             self.led.off()
             print("[BLE] disconnected")
             self._ble.gap_advertise(100)
+        elif event == 28:  # _IRQ_ENCRYPTION_UPDATE
+            _ch, encrypted, authenticated, bonded, _ks = data
+            print("[BLE] enc update enc=%d auth=%d bond=%d"
+                  % (encrypted, authenticated, bonded))
+        elif event == 29:  # _IRQ_GET_SECRET
+            sec_type, index, key = data
+            val = self._secrets.get(sec_type, index, key)
+            print("[BLE] get secret type=%d idx=%d key=%s -> %s"
+                  % (sec_type, index,
+                     bytes(key).hex() if key is not None else None,
+                     "FOUND" if val is not None else "NONE"))
+            return val
+        elif event == 30:  # _IRQ_SET_SECRET
+            sec_type, key, value = data
+            self._secrets.set(sec_type, key, value)
+            print("[BLE] set secret type=%d key=%s len=%d"
+                  % (sec_type, bytes(key).hex(), len(value)))
+            return True
 
     def is_connected(self):
         return self._connected

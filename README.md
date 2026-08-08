@@ -4,45 +4,59 @@
 
 ## 核心特性
 
-- 两块大面积压感区（FSR）：轻触 A 区 = 下一条，B 区 = 上一条，无需精准动作
-- 防误触设计：双阈值迟滞 + 去抖 + 触发冷却 + 双区同触忽略 + 长按 2 秒撤销
-- **方案 A（推荐，免 App）**：ESP32-C3 通过 BLE HID 伪装成触摸屏，手机配对一次即可，无需安装任何软件
-- **方案 B（兜底）**：BLE GATT 命令 + Android 无障碍服务模拟滑动，兼容性最强
-- 3D 打印外壳：上下分体、FSR 按压膜窗口、OLED 窗口、M2 螺丝柱
+- 两个大面积触摸区（TTP223 电容式）：轻触 A 区 = 下一条（上滑），B 区 = 上一条（下滑），无需精准动作
+- **免 App（推荐方案）**：ESP32-C3 通过 BLE HID 模拟触摸屏，手机配对一次即可；配对密钥存 NVS，**断电重启免重新配对**
+- 兼容自锁型 TTP223 模块（摸一下输出保持高电平，固件按上升沿触发，每次触摸翻一条）
+- 3D 打印外壳：上下分体、触摸窗口、M2 螺丝柱（见 `外壳文件/`）
 
 ## 目录结构
 
 ```
-├── 短视频辅助触控板_完整方案.md   # 完整设计文档（硬件/固件/协议/验收）
-├── firmware/
-│   ├── ShortVideoPad/             # 方案 B：Arduino 固件（自定义 GATT 协议）
-│   └── ShortVideoPad-MicroPython/ # 方案 A：MicroPython + BLE HID 触摸屏（推荐）
-├── android/
-│   └── ShortVideoPadApp/          # 方案 B：Android 手机端（BLE 服务 + 无障碍滑动）
-└── 外壳文件/                      # 3D 打印外壳：上下壳 STL、OpenSCAD 源文件、预览图
+短视频辅助触控板_完整方案.md   # 历史设计方案（FSR 版；实测硬件已改用 TTP223）
+firmware/
+├── ShortVideoPad-Arduino/     # ★ 推荐：Arduino + NimBLE 免 App 固件（BLE HID 触摸屏）
+├── ShortVideoPad-MicroPython/ # 旧方案：MicroPython + BLE HID（可用，但重启后需重新配对）
+└── ShortVideoPad/             # 兜底方案：Arduino 自定义 GATT 协议 + Android App
+android/
+└── ShortVideoPadApp/          # 兜底方案：Android 手机端（BLE 服务 + 无障碍滑动）
+外壳文件/                      # 3D 打印外壳：上下壳 STL、OpenSCAD 源文件、预览图
 ```
 
-## 快速开始（方案 A，推荐）
+## 快速开始（推荐：Arduino + NimBLE）
 
-1. 给 ESP32-C3 刷入 MicroPython，把 `firmware/ShortVideoPad-MicroPython/` 内文件复制到板子根目录。
-2. 按 `外壳文件/README.md` 打印外壳，按主文档接线（FSR-A/B、马达、LED、可选 OLED）。
-3. 手机蓝牙搜索并配对 `ShortVideoPad`，打开抖音/快手/视频号即可使用。
+### 硬件接线（每块 TTP223 模块 3 根线）
 
-## 通信协议（方案 B）
-
-| 项目 | 值 |
+| 模块引脚 | 接到板子 |
 | --- | --- |
-| 广播名称 | `ShortVideoPad` |
-| 服务 UUID | `6a3c1000-2f5a-4f1e-9a8c-1d2e3f4a5b6c` |
-| 命令特征 UUID | `6a3c1001-2f5a-4f1e-9a8c-1d2e3f4a5b6c`（Notify） |
-| 载荷 | `[命令, 序号]`：`0x01`=NEXT、`0x02`=PREV、`0x03`=UNDO |
+| VCC | 3V3（**不要接 5V**） |
+| GND | GND |
+| OUT | 1 号模块 → A1（GPIO1）；2 号模块 → SDA4（GPIO4） |
 
-## 验证与注意
+### 烧录固件
 
-- 外壳 STL 已验证为单个连通闭合体，尺寸 190×110×22mm，可直接上传嘉立创 3D 打印。
-- BLE HID 触摸屏能否被手机识别取决于厂商支持，个别机型需退回方案 B。
-- EasyEDA 专业版工程（`短视频触控板外壳.eprj2`）体积较大未包含在本仓库，可按主文档重新生成。
+1. 安装 Arduino CLI，添加 esp32 开发板源并安装 `esp32:esp32`（3.3.11）
+2. 安装 `NimBLE-Arduino` 库
+3. 编译并烧录：
+
+```
+arduino-cli compile --fqbn esp32:esp32:AirM2M_CORE_ESP32C3 firmware/ShortVideoPad-Arduino
+arduino-cli upload -p COMx --fqbn esp32:esp32:AirM2M_CORE_ESP32C3 firmware/ShortVideoPad-Arduino
+```
+
+4. 手机蓝牙搜索并配对 `ShortVideoPad`；配对成功后板载 D4 红灯常亮
+
+### 使用
+
+- 摸 1 号模块 → 手机切下一条（上滑）
+- 摸 2 号模块 → 手机切上一条（下滑）
+- 模块处于自锁模式（松手后 D1 灯仍亮）不影响使用
+- 若手太靠近就误触发，可在感应面上垫纸/塑料片降低灵敏度
+
+## 已验证
+
+- 合宙 CORE-ESP32（ESP32-C3）实测翻页正常
+- 断电重启后手机自动重连，**无需重新配对**
 
 ## 归属与许可
 
-本项目由个人/家庭使用场景出发设计。`firmware/ShortVideoPad-MicroPython/ble_hid.py` 的 HID 触摸屏思路改编自 [TouchBot-ESP32](https://github.com/miaokingsoft/TouchBot-ESP32)（miaokingsoft），该仓库**未附带许可证**；个人使用、学习、改造没有问题，若用于分发或商业用途，请先联系原作者获得授权。其余代码与设计为本项目原创。
+本项目面向个人/家庭使用场景设计。`firmware/ShortVideoPad-MicroPython/ble_hid.py` 与 Arduino 版固件中的 HID 触摸屏报告描述符思路改编自 [TouchBot-ESP32](https://github.com/miaokingsoft/TouchBot-ESP32)（miaokingsoft），该仓库**未附带许可证**；个人使用、学习、改造没有问题，若用于分发或商业用途，请先联系原作者获得授权。其余代码与设计为本项目原创。
