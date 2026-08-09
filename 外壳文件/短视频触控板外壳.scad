@@ -39,6 +39,15 @@ OLED_W = 24; OLED_H = 16;     // OLED 窗口
 USB_W = 14; USB_H = 8; USB_Z = 4.5;   // USB-C 开孔
 SW_W = 7; SW_H = 3; SW_Z = 3.5;       // 电源开关槽
 
+// ---------- TTP223 模块定位柱 ----------
+ENABLE_MODULE_PEGS = true;  // true=下壳内长定位柱，插入模块 2.2mm 安装孔
+MODULE_HOLE_D = 2.2;        // 模块安装孔径
+PEG_D = 2.0;                // 定位柱直径（略小于孔径）
+PEG_H = 3.0;                // 定位柱凸出高度
+MODULE_PITCH_X = 20.0;      // 模块左右孔中心距（按你实测调整）
+MODULE_PITCH_Y = 20.0;      // 模块前后孔中心距
+MODULE_POS = [[45, 25], [-45, 25]];  // 两个模块中心位置（靠近板子，方便 10cm 杜邦线）
+
 // ---------- 基础图元 ----------
 module rrect(w, h, r) {
   offset(r = r) square([w - 2 * r, h - 2 * r], center = true);
@@ -76,6 +85,15 @@ module bottom() {
           cylinder(h = BOSS_H, r = PILOT_R, $fn = 24);
       }
   }
+
+  // TTP223 定位柱：四个角各一根，插入模块安装孔
+  if (ENABLE_MODULE_PEGS)
+    for (m = MODULE_POS)
+      for (dx = [-1, 1])
+        for (dy = [-1, 1])
+          translate([m[0] + dx * MODULE_PITCH_X / 2,
+                     m[1] + dy * MODULE_PITCH_Y / 2, 0])
+            cylinder(h = TH + PEG_H, r = PEG_D / 2, $fn = 24);
 }
 
 // ---------- 上壳 ----------
